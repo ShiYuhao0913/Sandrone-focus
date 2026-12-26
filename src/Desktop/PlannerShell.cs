@@ -17,6 +17,9 @@ internal partial class MainWindow
     private string pickedTitle="",pickedMinutes="";
     private bool bindingTask,countingUp;
     private long plannerSecond=-1;
+    private double lastCityView,lastMiniView;
+    private bool plannerDeferred;
+    private bool PlannerVisible=>IsVisible && WindowState!=WindowState.Minimized && !protectedDesktop;
     private PlanTask? nextToday;
     private string latestBuild="";
     private int buildClip;
@@ -42,6 +45,8 @@ internal partial class MainWindow
             if(tab==9 && !city.IsKeyboardFocusWithin)city.HandleFollowKey(e);
         };
         planner.Changed+=RenderPlanner;
+        IsVisibleChanged+=(_,_)=>RestorePlanner();
+        StateChanged+=(_,_)=>RefreshSceneClocks();
         planner.Message+=s=>Notify(s);
         planner.Reward+=Award;
         planner.StartRequested+=StartFromTask;
@@ -79,8 +84,37 @@ internal partial class MainWindow
         Notify(title,5);
     }
 
+    // 保留短时切换时的缓存。离开超过半分钟后只保留城市数据和镜头参数。
+    private void TrimScenes(double now,bool visible)
+    {
+        if(visible && tab==9)lastCityView=now;
+        else if(city.World.ActiveScene!=null && now-lastCityView>=30)city.ReleaseIdleScenes();
+        if(visible && tab==0)lastMiniView=now;
+        else if(miniature.ActiveScene!=null && now-lastMiniView>=30)miniature.ReleaseMeshes();
+    }
+    // 锁屏时主计时器停止工作，但三个视口各自持有动画计时器。这里不改变用户选择的「停转」。
+    private void RefreshSceneClocks()
+    {
+        bool suspend=WindowState==WindowState.Minimized || protectedDesktop || exiting;
+        miniature.SuspendClock(suspend);
+        city.World.SuspendClock(suspend);
+        city.FollowCamera.SuspendClock(suspend);
+        if(!suspend)RestorePlanner();
+    }
+    private void RestorePlanner()
+    {
+        if(!ready || exiting || !PlannerVisible)return;
+        if(plannerDeferred || tab==9 && city.World.ActiveScene==null || tab==0 && miniature.ActiveScene==null)
+            RenderPlanner();
+        else if(planner.Working)UpdateDesk();
+    }
     private void RenderPlanner()
     {
+        // 后台仍照常记账和监督，避免自动营造时在隐藏窗口重建整座城市。
+        if(!test && (exiting || IsLoaded && !PlannerVisible)){plannerDeferred=true;return;}
+        plannerDeferred=false;
+        if(tab==9)lastCityView=Now;
+        if(tab==0)lastMiniView=Now;
         Scroller.Visibility=ShowIf(tab<6);
         PlannerPanel.Visibility=ShowIf(tab>=6);
         BoardNav.Tag=tab==6?"on":null;ScheduleNav.Tag=tab==7?"on":null;
@@ -123,8 +157,13 @@ internal partial class MainWindow
         if(second==plannerSecond)return;
         plannerSecond=second;
         planner.FollowToday();
-        if(!IsVisible && !test)return;
-        UpdateDesk();
+        if(!test)
+        {
+            TrimScenes(Now,PlannerVisible);
+            if(!PlannerVisible)return;
+        }
+        // 非计时期间，账本变化及跨日由 planner.Changed 通知，避免待机时反复扫描全部历史。
+        if(planner.Working)UpdateDesk();
         switch(tab)
         {
             case 6:board.Tick();break;
@@ -136,10 +175,12 @@ internal partial class MainWindow
     }
     private void UpdateDesk()
     {
-        var balance=planner.Balance;
+        var earned=planner.Earned;
+        var spent=planner.Spent;
+        var balance=earned-spent;
         var gears="⚙  "+Math.Max(0,balance).ToString("N0");
         if(!Equals(GearWallet.Content,gears))GearWallet.Content=gears;
-        GearWallet.ToolTip=$"今日获得 {planner.TodayGears} 枚   ·   累计 {planner.Earned} 枚   ·   已用 {planner.Spent} 枚   ·   进入机械城";
+        GearWallet.ToolTip=$"今日获得 {planner.TodayGears} 枚   ·   累计 {earned} 枚   ·   已用 {spent} 枚   ·   进入机械城";
         if(tab!=0)return;
         var today=planner.Data.Tasks.Where(t=>t.Day.Date==planner.Now.Date).ToArray();
         nextToday=today.FirstOrDefault(t=>!t.Done);
@@ -154,7 +195,7 @@ internal partial class MainWindow
                 planner.LiveRoute,-1,planner.Data.Layout,town,city.World.ActiveScene,new(planner.Data.Estate,false));
         if(town.Buildings>0 && i<0 && balance>=0)
         {
-            long growth=planner.Earned;
+            long growth=earned;
             var candidate=town.Cells.Where(c=>c.NextLevel>growth).MinBy(c=>c.NextLevel);
             long next=candidate==null?0:candidate.NextLevel-growth;
             CityGoal.Text=$"工坊   ·   {town.Population:N0} 人   {town.Buildings} 座";

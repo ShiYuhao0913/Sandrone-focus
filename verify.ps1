@@ -1,6 +1,7 @@
 ﻿# 在独立目录验证便携程序，不启动真实计时，不连接真实窗口，也不播放声音。
-param([string]$Executable = (Join-Path $PSScriptRoot 'app\工坊自习室.exe'),[switch]$Visits)
+param([string]$Executable = (Join-Path $PSScriptRoot 'app\工坊自习室.exe'),[switch]$Visits,[switch]$Tray)
 $ErrorActionPreference = 'Stop'
+if($Tray -and $Visits){throw '请分别运行托盘和行程检查。'}
 $info = New-Object System.Diagnostics.ProcessStartInfo
 $info.FileName = (Resolve-Path -LiteralPath $Executable).Path
 $folder = Split-Path -Parent $info.FileName
@@ -11,6 +12,7 @@ foreach ($dll in @('D3DCompiler_47_cor3.dll','PenImc_cor3.dll','PresentationNati
 }
 $report = Join-Path $PSScriptRoot 'artifacts\UI\check.txt'
 if($Visits){$report=Join-Path $PSScriptRoot 'artifacts\Visits\visits.txt'}
+if($Tray){$report=Join-Path $PSScriptRoot 'artifacts\Tray\tray.txt'}
 $oldTime = [IO.File]::GetLastWriteTimeUtc($report)
 $info.WorkingDirectory = $PSScriptRoot
 $info.UseShellExecute = $false
@@ -18,6 +20,7 @@ $info.CreateNoWindow = $true
 $info.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $info.Arguments = '--verify artifacts\UI'
 if($Visits){$info.Arguments='--verify-visits artifacts\Visits'}
+if($Tray){$info.Arguments='--verify-tray artifacts\Tray'}
 $info.EnvironmentVariables['DOTNET_ROOT'] = (Join-Path $PSScriptRoot 'artifacts\no-installed-runtime')
 $info.EnvironmentVariables['DOTNET_MULTILEVEL_LOOKUP'] = '0'
 $p = [System.Diagnostics.Process]::Start($info)

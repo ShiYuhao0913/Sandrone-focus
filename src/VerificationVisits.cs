@@ -189,6 +189,7 @@ internal partial class MainWindow
         Check(!city.Following && scene==city.World.ActiveScene,"退出跟随恢复原沙盘");
         Check(camera.ActiveScene==null && camera.Resident==null,"退出时释放跟随视口的场景缓存");
         Check((eye-city.World.Eye).Length<.001,"退出跟随后保留原镜头");
+        CheckSceneLifetime(Check);
         city.TogglePreview();
         Check(planner.Balance==before && !planner.Data.Founded && !city.Previewing,"行程与预演不改建造进度");
         return string.Join(Environment.NewLine,log);

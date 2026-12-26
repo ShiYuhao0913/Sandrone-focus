@@ -11,15 +11,49 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        // 桌面快捷方式使用已安装的 .NET 桌面运行时。WPF 有自己的窗口，不保留多余的控制台。
+        // 兼容旧版由 dotnet 启动的桌面入口。
         if(args is ["--desktop",..])
         {
             FreeConsole();
             args=args[1..];
         }
-        var app=new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-        if (args is ["--verify",var dir]) return Verification.Run(dir);
-        if (args is ["--verify-visits",var output]) return Verification.RunVisits(output);
+        if(args is ["--workshop-root",var root,..])
+        {
+            ResidentFile.UseProjectRoot(root);
+            args=args[2..];
+        }
+        if(args is ["--verify" or "--verify-visits" or "--verify-tray",var output])
+        {
+            _=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
+            return args[0] switch
+            {
+                "--verify-visits"=>Verification.RunVisits(output),
+                "--verify-tray"=>Verification.RunTray(output),
+                _=>Verification.Run(output)
+            };
+        }
+        AppDomain.CurrentDomain.UnhandledException+=(_,e)=>{
+            if(e.ExceptionObject is Exception error)FaultLog.Record("线程",error);
+        };
+        try
+        {
+            var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
+            // 保留未处理异常的正常终止语义，避免带着错误状态继续写入计时和存档。
+            app.DispatcherUnhandledException+=(_,e)=>FaultLog.Record("界面",e.Exception);
+            return Run(app);
+        }
+        catch(Exception error)
+        {
+            bool saved=FaultLog.Record("运行",error);
+            MessageBox.Show("自习室未能继续运行。"+Environment.NewLine+error.GetBaseException().Message+
+                (saved?Environment.NewLine+"本机诊断记录已保存到 "+FaultLog.FileName:""),
+                "工坊自习室",MessageBoxButton.OK,MessageBoxImage.Error);
+            return 1;
+        }
+    }
+
+    private static int Run(Application app)
+    {
         using var mutex=new Mutex(true,@"Local\SandroneStudyWindowA1",out bool primary);
         using var signal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\SandroneStudyShowA1");
         if (!primary)
@@ -32,20 +66,11 @@ internal static class Program
             return 0;
         }
         using var version=new Mutex(false,@"Local\SandroneStudyPlannerV37");
-        try
-        {
-            var w=new MainWindow(false);
-            app.MainWindow=w;
-            var notify=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>app.Dispatcher.InvokeAsync(w.Restore),null,-1,false);
-            try { return app.Run(w); }
-            finally { notify.Unregister(null); }
-        }
-        catch(Exception error)
-        {
-            MessageBox.Show("自习室未能继续运行。"+Environment.NewLine+error.GetBaseException().Message,
-                "工坊自习室",MessageBoxButton.OK,MessageBoxImage.Error);
-            return 1;
-        }
+        var w=new MainWindow(false);
+        app.MainWindow=w;
+        var notify=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>app.Dispatcher.InvokeAsync(w.Restore),null,-1,false);
+        try { return app.Run(w); }
+        finally { notify.Unregister(null); }
     }
 }
 

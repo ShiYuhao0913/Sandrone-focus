@@ -15,6 +15,7 @@ internal sealed partial class CityPage
         residentName=Label(14,"#916022"),destination=Label(13,"#FFF1CB"),nextStop=Label(13,"#25495D"),windowTime=Label(12,"#387666");
     private readonly ProgressBar activityTime=Bar();
     private WorkshopActor? actor;
+    private string? activeModelFile;
     private CityViewport companion=null!;
     private bool realDisplay,loadedActor,followNight,bindingPlaces;
     private ResidentVisit[] openStops=[];
@@ -99,10 +100,17 @@ internal sealed partial class CityPage
     {
         loadedActor=true;
         var candidate=path==null?null:WorkshopActor.Load(path);
-        if(candidate!=null)actor=candidate;
+        if(candidate!=null){actor=candidate;activeModelFile=path;}
         modelButton.Content=actor==null?"载入模型":"更换模型";
         modelButton.ToolTip=actor==null?"选择本机的桑多涅 PMX 与同目录贴图。当前由巡检人偶代班。":"当前使用本地 PMX 模型，仅在这台设备上读取";
         return candidate!=null;
+    }
+    internal void ReleaseIdleScenes()
+    {
+        World.ReleaseMeshes();
+        companion.ReleaseMeshes();
+        // 手选模型可能尚未保存路径。在内存中只记住文件名，避免回到工坊时换成另一套模型。
+        if(actor!=null){actor=null;loadedActor=false;}
     }
     private void SelectActor()
     {

@@ -20,8 +20,10 @@ internal sealed partial class WorkshopActor
     };
     private readonly MatrixTransform3D[] joints=Enum.GetValues<Joint>().Select(_=>new MatrixTransform3D()).ToArray();
     private readonly Point3D[] pivot=new Point3D[Enum.GetValues<Joint>().Length];
-    private readonly List<(MeshGeometry3D mesh,Vertex[] data)> flexible=[];
-    private readonly List<(MeshGeometry3D mesh,Point3D[] rest,Vector3D[] blink,Vector3D[] smile)> expressions=[];
+    private readonly Matrix3D[] boneMatrices=new Matrix3D[Enum.GetValues<Joint>().Length];
+    // 只在脱离网格的缓冲上修改顶点，每帧交换，避免反复分配大数组或逐顶点通知渲染器。
+    private readonly List<(MeshGeometry3D mesh,Vertex[] data,Point3DCollection points,Vector3DCollection normals)> flexible=[];
+    private readonly List<(MeshGeometry3D mesh,Point3D[] rest,Vector3D[] blink,Vector3D[] smile,Point3DCollection points)> expressions=[];
     private double lastBlink,lastSmile;
     private WorkshopActor(){}
     private void Build(Vertex[] vertices,int[] indices,List<Part> materials,Bone[] skeleton,string folder,
@@ -113,12 +115,12 @@ internal sealed partial class WorkshopActor
                         close[localId]=blink.GetValueOrDefault(id)/height;
                         lift[localId]=smile.GetValueOrDefault(id)/height;
                     }
-                    expressions.Add((mesh,mesh.Positions.ToArray(),close,lift));
+                    expressions.Add((mesh,mesh.Positions.ToArray(),close,lift,new(local.Count)));
                 }
                 else mesh.Freeze();
                 model.Transform=joints[key.bone];
             }
-            else flexible.Add((mesh,local.ToArray()));
+            else flexible.Add((mesh,local.ToArray(),new(local.Count),new(local.Count)));
             Root.Children.Add(model);
         }
     }
@@ -126,30 +128,34 @@ internal sealed partial class WorkshopActor
     {
         if(lastBlink==blink && lastSmile==smile)return;
         lastBlink=blink;lastSmile=smile;
-        foreach(var e in expressions)
+        for(int index=0;index<expressions.Count;index++)
         {
-            var positions=new Point3DCollection(e.rest.Length);
-            for(int i=0;i<e.rest.Length;i++)positions.Add(e.rest[i]+e.blink[i]*blink+e.smile[i]*smile);
-            e.mesh.Positions=positions;
+            var e=expressions[index];
+            e.points.Clear();
+            for(int i=0;i<e.rest.Length;i++)e.points.Add(e.rest[i]+e.blink[i]*blink+e.smile[i]*smile);
+            expressions[index]=(e.mesh,e.rest,e.blink,e.smile,e.mesh.Positions);
+            e.mesh.Positions=e.points;
         }
     }
     private void Blend()
     {
-        foreach(var (mesh,data) in flexible)
+        for(int i=0;i<joints.Length;i++)boneMatrices[i]=joints[i].Matrix;
+        for(int index=0;index<flexible.Count;index++)
         {
-            var points=new Point3DCollection(data.Length);
-            var normals=new Vector3DCollection(data.Length);
+            var (mesh,data,points,normals)=flexible[index];
+            points.Clear();normals.Clear();
             foreach(var v in data)
             {
                 var p=new Vector3D();var normal=new Vector3D();
                 for(int j=0;j<v.Bones.Length && v.Weights[j]>0;j++)
                 {
-                    var matrix=joints[v.Bones[j]].Matrix;
+                    var matrix=boneMatrices[v.Bones[j]];
                     p+=(Vector3D)matrix.Transform(v.Position)*v.Weights[j];
                     normal+=matrix.Transform(v.Normal)*v.Weights[j];
                 }
                 points.Add((Point3D)p);normals.Add(normal);
             }
+            flexible[index]=(mesh,data,mesh.Positions,mesh.Normals);
             mesh.Positions=points;mesh.Normals=normals;
         }
     }

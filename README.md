@@ -1,6 +1,6 @@
 # 桑多涅 · 工坊自习室
 
-**Sandrone Focus　·　3.7.0　·　Windows x64　·　离线运行**
+**Sandrone Focus　·　3.7.1　·　Windows x64　·　离线运行**
 
 > 「怀表我来上弦。说吧，今天打算做完哪一步？」
 
@@ -28,7 +28,7 @@ try {
 Set-Location Sandrone-focus
 ~~~
 
-便携程序尚未签名。如果 Windows 提示发布者未知，请先核对文件来源。也可以[从源码构建](#开发与验证)。
+程序尚未签名。下载的程序可能触发 [Windows SmartScreen 提示](https://learn.microsoft.com/zh-cn/windows/apps/package-and-deploy/smartscreen-reputation)，请先核对来源。开发者也可以[从源码构建桌面版](#开发与验证)。
 
 ### 开始第一轮自习
 
@@ -40,6 +40,12 @@ Set-Location Sandrone-focus
 **想在后台计时**，点「收起」或最小化。单击右下角的[机械人偶图标](docs/images/托盘图标.png)恢复窗口，右键可以暂停、报备或结束并复盘。快捷键可用时，按 **Ctrl + Alt + F8** 暂停或继续。
 
 **右上角的 × 默认直接退出。** 可以在「设置 → 点击关闭 ×」改成「最小化到托盘」或「每次询问」。升级前请先提交复盘，再从托盘退出旧版。新版沿用同一 Windows 账号的存档。
+
+### 3.7.1 的后台运行改进
+
+- **收起后找得到**　程序先向 Windows 确认图标位置。图标可能在时钟旁的「∧」里。如果注册失败，窗口会留在任务栏。资源管理器重启后会自动尝试重新注册。再次双击快捷方式也能找回运行中的窗口。
+- **少占用后台资源**　最小化、隐藏或锁屏时暂停三维动画。离开机械城约 30 秒后释放闲置网格，回来时重建场景并保留镜头和行程。专注时仍每 250 毫秒检查一次前台状态。
+- **本机排查异常**　发生未处理的托管异常时，程序会尝试写入 [本机诊断记录](使用说明.md#本机数据和范围)。不上传日志。
 
 ## 分心时她会怎么提醒
 
@@ -136,11 +142,21 @@ dotnet run --project tests/JourneyClearance -c Release
 <details>
 <summary>从本机源码生成桌面快捷方式</summary>
 
-安装 .NET 9 Windows Desktop 运行时后，在仓库根目录运行下方命令。请保留快捷方式指向的 `artifacts\desktop-3.7.0` 目录。更新源码后先从托盘退出，再重新生成。
+安装 .NET 9 SDK 和 Windows Desktop 运行时后，在仓库根目录运行下方命令。脚本把应用装入当前用户的 `%LOCALAPPDATA%\Programs\SandroneFocus`，并建立桌面快捷方式。快捷方式保留本地工程目录的位置，用来查找你自己的角色模型。更新源码后请先从托盘退出，再重新生成。
 
 ~~~powershell
 pwsh -File .\tools\New-DesktopShortcut.ps1
 ~~~
+
+要检查桌面版与当前 Windows 通知区的交互，可在同一个 PowerShell 窗口运行以下命令。测试会短暂注册专用图标，模拟任务栏重建和图标丢失，不会重启资源管理器或写入个人存档。
+
+~~~powershell
+$app = Join-Path $env:LOCALAPPDATA 'Programs\SandroneFocus\工坊自习室.exe'
+& $app --verify-tray "$PWD\artifacts\Tray" | Out-Null
+Get-Content .\artifacts\Tray\tray.txt
+~~~
+
+要检查仓库自带的便携版，运行 `pwsh -File .\verify.ps1 -Tray`。如果当前目录下的程序无法注册图标，报告会标明 Windows 的返回值和普通最小化的检查结果。
 
 </details>
 

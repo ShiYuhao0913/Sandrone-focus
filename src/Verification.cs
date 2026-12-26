@@ -41,6 +41,14 @@ internal partial class MainWindow
             if(!check)throw new InvalidOperationException(tag);
             log.Add("PASS "+tag);
         }
+        var diagnostic=FaultLog.Describe("模拟",new InvalidOperationException(@"测试任务 C:\secret\personal.txt"));
+        Assert(diagnostic.Contains("InvalidOperationException") && !diagnostic.Contains("测试任务") &&
+            !diagnostic.Contains("personal.txt"),"诊断记录去除异常文本与文件路径");
+        var localLog=Path.Combine(dir,"test-diagnostic.log");
+        File.WriteAllText(localLog,new string('a',FaultLog.MaxBytes));
+        FaultLog.Write(localLog,diagnostic);
+        Assert(File.ReadAllText(localLog)==diagnostic && new FileInfo(localLog+".previous").Length==FaultLog.MaxBytes,
+            "诊断记录只轮换保留上一份");
         void ImageOf(FrameworkElement target,string name,int width=860,int height=674)
         {
             var size=new Size(width,height);
@@ -69,7 +77,7 @@ internal partial class MainWindow
         InstallTray();
         var handle=new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
         Assert(handle!=0&&tray?.Icon!=null&&menu?.Items.Count==9,"native window and tray menu");
-        Assert(trayIcon!.Size==System.Windows.Forms.SystemInformation.SmallIconSize && Icon!=null,"托盘加载与系统尺寸匹配的工坊图标");
+        Assert(tray!.Icon.Size==System.Windows.Forms.SystemInformation.SmallIconSize && Icon!=null,"托盘加载与系统尺寸匹配的工坊图标");
         Assert(WorkshopMark.Source is BitmapFrame {PixelWidth:256,PixelHeight:256},"侧栏使用机械人偶高清图层");
         foreach(int id in Lines.Words.Keys)
         {
@@ -640,6 +648,8 @@ internal partial class MainWindow
             timed=clock.Advance(elapsed,()=>video);
             if(timed!=null || elapsed>5) frame.Continue=false;
         }
+        Assert(heartbeat.Interval==TimeSpan.FromSeconds(1),"待机时每秒刷新一次");
+        heartbeat.Interval=TimeSpan.FromMilliseconds(250);
         heartbeat.Tick+=Sample;
         heartbeat.Start();
         try { System.Windows.Threading.Dispatcher.PushFrame(frame); }
@@ -647,6 +657,7 @@ internal partial class MainWindow
         Assert(timed is { Info.Kind:"feed", Info.Audible:true } && timer.Elapsed.TotalSeconds is >=2 and <=3,
             $"foreground to reminder with WPF timer {timer.Elapsed.TotalSeconds:F3}s");
         Click(HomeNav);TaskPicker.SelectedIndex=0;GoalInput.Text="退出验证";Click(StartButton);
+        Assert(heartbeat.Interval==TimeSpan.FromMilliseconds(250),"开始专注立即恢复 250 毫秒采样");
         // 模拟正常的心跳。一次跳过 13 秒会触发休眠保护，整段不计时。
         for(int i=0;i<52;i++)session.Advance(testNow+=.25,()=>null);
         Click(TrayButton);

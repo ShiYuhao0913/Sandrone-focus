@@ -9,7 +9,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
-using Forms=System.Windows.Forms;
 
 namespace Atelier;
 
@@ -246,7 +245,7 @@ internal partial class MainWindow : Window
             if(prefs.Mode!=Feedback.Calibrate)
                 Alert("本轮计时结束",10,"已停止读取前台窗口。打开自习室复盘本轮。");
             else if(!IsVisible)
-                tray?.ShowBalloonTip(4500,"计时结束","已停止监督。单击机械人偶图标查看本轮复盘。",Forms.ToolTipIcon.None);
+                tray?.Notify("计时结束","已停止监督。单击机械人偶图标查看本轮复盘。");
         }
     }
     private void ModeChanged(object sender,SelectionChangedEventArgs e)
@@ -328,12 +327,15 @@ internal partial class MainWindow : Window
         }
     }
 
+    private string TimerText()=>session.CountingUp && session.Phase!=Phase.Break
+        ? Duration((int)session.Elapsed) : Duration(session.Remaining);
+
     private void DrawClock()
     {
         bool setup=session.Phase==Phase.Ready;
         var valid=int.TryParse(Minutes.Text,out var mins)&&mins is >=1 and <=240;
         Clock.Text=setup?(countingUp?"00:00":valid?Duration(mins*60):"— : —"):
-            session.CountingUp && session.Phase!=Phase.Break ? Duration((int)session.Elapsed):Duration(session.Remaining);
+            TimerText();
         Clock.FontSize=Clock.Text.Length>5?62:72;
         Meter.Value=setup?0:session.Phase==Phase.Break?1-session.Rest/300:session.CountingUp?session.Elapsed%60/60:session.Elapsed/session.Total;
         if(setup) foreach(var p in timeButtons) p.Value.Tag=!countingUp && p.Key==mins?"on":null;
@@ -352,14 +354,19 @@ internal partial class MainWindow : Window
             ClockBadge.Background=BrushOf(session.Phase==Phase.Working?"#DDECE4":"#F2EBDA");
             PhaseLabel.Foreground=BrushOf(session.Phase==Phase.Working?"#245C47":"#80541D");
         }
+        UpdateTrayClock();
+    }
+    private void UpdateTrayClock()
+    {
         if(tray!=null)
         {
-            string labelText="工坊自习室 · "+label+(session.InProgress?"  "+Clock.Text:"");
+            string labelText="工坊自习室 · "+PhaseLabel.Text+(session.InProgress?"  "+TimerText():"");
             if(tray.Text!=labelText) tray.Text=labelText;
         }
     }
     private void DrawHome()
     {
+        AdjustHeartbeat();
         bool running=session.Phase==Phase.Working;
         bool setup=session.Phase==Phase.Ready;
         Setup.Visibility=StartButton.Visibility=ShowIf(setup);
@@ -407,6 +414,12 @@ internal partial class MainWindow : Window
         Counter.Text=$"已自习 {Duration((int)session.Elapsed)}　·　提醒候选 {session.Items.Count} 次　·　{delivery}";
     }
 
+    // 专注和语音队列仍按 250 毫秒检查。待机时只需刷新日历和页脚。
+    private void AdjustHeartbeat()
+    {
+        var interval=TimeSpan.FromMilliseconds(session.Phase==Phase.Working || alerts?.Busy==true || popup!=null ? 250 : 1000);
+        if(heartbeat.Interval!=interval)heartbeat.Interval=interval;
+    }
     private double lastDeviceCheck;
     private void Pulse()
     {
@@ -444,8 +457,12 @@ internal partial class MainWindow : Window
         if(popup!=null && Now>=popupUntil) ClosePopup();
         if(session.InProgress && lastShown!=session.Remaining)
         {
-            UpdatePasses();
-            lastShown=session.Remaining; DrawClock(); DrawActivity();
+            lastShown=session.Remaining;
+            if(test || (IsVisible && WindowState!=WindowState.Minimized))
+            {
+                UpdatePasses(); DrawClock(); DrawActivity();
+            }
+            else UpdateTrayClock();
         }
         if(session.InProgress && prefs.Mode==Feedback.Voice && Now-lastDeviceCheck>=5)
         {
@@ -458,7 +475,8 @@ internal partial class MainWindow : Window
             StopVoice();
             Notify("设备播放失败，请检查输出设备。语音不会自动切换到扬声器。");
         }
-        FooterText();
+        AdjustHeartbeat();
+        if(test || IsVisible)FooterText();
     }
     private double lastPulse;
 }

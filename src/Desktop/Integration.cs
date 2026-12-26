@@ -12,9 +12,11 @@ internal partial class MainWindow
     private Nudge? popup;
     private Candidate? popupFor;
     private double popupUntil;
-    private Forms.NotifyIcon? tray;
+    private TrayIcon? tray;
     private Forms.ContextMenuStrip? menu;
-    private System.Drawing.Icon? trayIcon;
+    private readonly System.Windows.Threading.DispatcherTimer trayCheck=new();
+    private bool trayFallback, trayHintShown, choosingClose, sessionEnding;
+    private int trayFailures;
     private bool hotKey;
     private VoiceAlerts? alerts;
     private Candidate? lastCue;
@@ -166,17 +168,22 @@ internal partial class MainWindow
     private void InstallTray()
     {
         menu=new Forms.ContextMenuStrip();
-        var show=menu.Items.Add("打开工坊自习室",null,(_,_)=>Restore());
-        var toggle=menu.Items.Add("暂停自习",null,(_,_)=>PauseOrResume());
-        var rest=menu.Items.Add("休息 5 分钟",null,(_,_)=>Rest());
-        var allow=menu.Items.Add("将最近窗口设为资料",null,(_,_)=>MarkStudy());
-        var flag=menu.Items.Add("将最近窗口标为分心",null,(_,_)=>MarkDistraction());
-        var mute=menu.Items.Add("仅文字",null,(_,_)=>ModePicker.SelectedIndex=prefs.Mode==Feedback.Voice?1:0);
-        var end=menu.Items.Add("结束并复盘",null,(_,_)=> {EndStudy();Restore();});
+        Forms.ToolStripItem Item(string text,Action action)=>menu.Items.Add(text,null,(_,_)=>{
+            // 等菜单的本机回调退出后，再操作主窗口和释放菜单。
+            void Invoke(){if(!exiting && !choosingClose && !protectedDesktop)action();}
+            if(test)Invoke();else Dispatcher.InvokeAsync(Invoke);
+        });
+        var show=Item("打开工坊自习室",Restore);
+        var toggle=Item("暂停自习",()=>PauseOrResume());
+        var rest=Item("休息 5 分钟",()=>Rest());
+        var allow=Item("将最近窗口设为资料",()=>MarkStudy());
+        var flag=Item("将最近窗口标为分心",()=>MarkDistraction());
+        var mute=Item("仅文字",()=>ModePicker.SelectedIndex=prefs.Mode==Feedback.Voice?1:0);
+        var end=Item("结束并复盘",()=> {EndStudy();Restore();});
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出自习室",null,(_,_)=>ExitWorkshop());
+        Item("退出自习室",ExitWorkshop);
         menu.Opening+=(_,_)=>{
-            show.Text=session.InProgress?"工坊自习室 · "+Clock.Text:"打开工坊自习室";
+            show.Text=session.InProgress?"工坊自习室 · "+TimerText():"打开工坊自习室";
             toggle.Enabled=end.Enabled=session.InProgress;
             toggle.Text=session.Phase==Phase.Working?"暂停自习":"继续自习";
             rest.Enabled=session.Phase is Phase.Working or Phase.Paused;
@@ -185,45 +192,97 @@ internal partial class MainWindow
             flag.Text=RecentChat?"将最近聊天标为闲聊":"将最近窗口标为分心";
             mute.Text=prefs.Mode==Feedback.Voice?"切换为仅文字":"开启语音提醒";
         };
-        trayIcon=WorkshopIcon.ForTray();
-        tray=new Forms.NotifyIcon {Icon=trayIcon,Text="工坊自习室",ContextMenuStrip=menu,Visible=!test};
-        tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)Restore();};
-        tray.BalloonTipClicked+=(_,_)=>Restore();
+        tray=new TrayIcon(test);
+        trayCheck.Tick+=(_,_)=>CheckTray();
+    }
+
+    private bool CheckTray(bool refresh=false)
+    {
+        if(exiting || tray==null)return false;
+        bool available=tray.Ensure(new WindowInteropHelper(this).Handle,refresh);
+        trayFailures=available?0:trayFailures+1;
+        // 正常情况下低频核验。任务栏重启时给 Explorer 几秒钟重建通知区。
+        trayCheck.Interval=TimeSpan.FromSeconds(trayFailures is >0 and <5?1:15);
+        if(!trayCheck.IsEnabled)trayCheck.Start();
+        if(trayFailures>=3 && !IsVisible && !protectedDesktop)KeepInTaskbar();
+        return available;
+    }
+
+    private void KeepInTaskbar()
+    {
+        trayFallback=true;
+        if(WindowState!=WindowState.Minimized)WindowState=WindowState.Minimized;
+        if(!IsVisible)
+        {
+            var activate=ShowActivated;
+            ShowActivated=false;
+            try { Show(); }
+            finally { ShowActivated=activate; }
+        }
     }
 
     private WindowState restoreState=WindowState.Normal;
     private void WindowStateChanged(object? sender,EventArgs e)
     {
-        if(WindowState==WindowState.Minimized)MinimizeToTray();
-        else restoreState=WindowState;
+        if(WindowState==WindowState.Minimized)
+        {
+            if(!trayFallback)MinimizeToTray();
+            return;
+        }
+        restoreState=WindowState;
+        if(trayFallback)
+        {
+            trayFallback=false;
+            RefreshAfterTray();
+            Notify("系统未确认托盘图标，已保留任务栏入口。若反复出现，请退出后从桌面「工坊自习室」快捷方式启动。",12);
+        }
     }
     private void ToTray(object sender,RoutedEventArgs e)=>MinimizeToTray();
     private void MinimizeToTray()
     {
-        if(exiting)return;
+        if(exiting || choosingClose || !IsVisible)return;
+        if(!CheckTray(true)){KeepInTaskbar();return;}
         Hide();
-        if(tray!=null && !test)tray.Visible=true;
+        if(!trayHintShown && !test && prefs.Mode!=Feedback.Calibrate)
+        {
+            trayHintShown=true;
+            tray?.Notify("工坊自习室已在后台","点右下角的机械人偶图标即可恢复。图标可能在 ∧ 中，也可再次打开自习室。");
+        }
     }
     private void ExitWorkshop()
     {
-        if(exiting)return;
+        if(exiting || choosingClose)return;
         exiting=true;Close();
     }
-    private void OnSessionEnding(object sender,SessionEndingCancelEventArgs e)=>exiting=true;
+    private void OnSessionEnding(object sender,SessionEndingCancelEventArgs e)
+    {
+        // 注销可能被其他应用取消。仅跳过本次关机的关闭确认，不冻结计时或恢复入口。
+        sessionEnding=true;
+        Dispatcher.InvokeAsync(()=>sessionEnding=false);
+    }
 
     public void Restore()
     {
-        if(exiting || protectedDesktop)return;
+        if(exiting || protectedDesktop || choosingClose)return;
+        bool background=!trayFallback && (!IsVisible || WindowState==WindowState.Minimized);
         if(WindowState==WindowState.Minimized)WindowState=restoreState;
         if(!IsVisible)Show();
-        Activate();
+        if(background)RefreshAfterTray();
+        if(!test)Activate();
         if(session.Phase==Phase.Review && tab!=1) SelectPage(1);
+    }
+
+    private void RefreshAfterTray()
+    {
+        if(session.InProgress)UpdatePasses();
+        DrawHome();
     }
 
     private void InstallHotKey(object? sender,EventArgs e)
     {
         var hwnd=new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(hwnd)?.AddHook(WindowMessage);
+        CheckTray(true);
     }
     private void BindPause(bool enable)
     {
@@ -234,6 +293,29 @@ internal partial class MainWindow
     }
     private nint WindowMessage(nint hwnd,int message,nint wParam,nint lParam,ref bool handled)
     {
+        if(exiting)return 0;
+        if((message==TrayIcon.TaskbarCreated && message!=0) || message==0x02E0 || message==0x007E)
+        {
+            // 任务栏重建或 DPI、显示配置变化。等待 WPF 处理完本次窗口消息再更新图标。
+            Dispatcher.InvokeAsync(()=>CheckTray(true));
+        }
+        if(message==TrayIcon.Callback)
+        {
+            const int select=0x0400,keySelect=0x0401,balloonClick=0x0405,context=0x007B,leftUp=0x0202,rightUp=0x0205;
+            int action=(int)(lParam & 0xffff);
+            if(action is select or keySelect or balloonClick or leftUp)Dispatcher.InvokeAsync(Restore);
+            if(action is context or rightUp)
+            {
+                var point=new System.Drawing.Point((short)(long)wParam,(short)((long)wParam>>16));
+                Dispatcher.InvokeAsync(()=>{
+                    if(exiting || protectedDesktop || choosingClose || menu==null || menu.Visible)return;
+                    SetForegroundWindow(hwnd);
+                    menu.Show(action==rightUp || (point.X==-1 && point.Y==-1)?Forms.Cursor.Position:point);
+                });
+            }
+            handled=true;
+            return 0;
+        }
         if(message==0x0312&&wParam==PauseId&&session.InProgress&&!protectedDesktop)
         {
             PauseOrResume();handled=true;
@@ -245,6 +327,7 @@ internal partial class MainWindow
     }
     [DllImport("user32.dll")] static extern bool RegisterHotKey(nint h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(nint h,int id);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
 
     private void OnSessionSwitch(object sender,SessionSwitchEventArgs e)
     {
@@ -263,6 +346,7 @@ internal partial class MainWindow
     {
         if(sleep)suspended=enter;else locked=enter;
         protectedDesktop=locked||suspended;
+        RefreshSceneClocks();
         if(!enter||exiting)return;
         ClearReaders();
         StopAll();
@@ -278,9 +362,16 @@ internal partial class MainWindow
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if(!exiting)
+        if(!exiting && !sessionEnding)
         {
-            var action=prefs.CloseAction==CloseBehavior.Ask?ChooseWindowAction():prefs.CloseAction;
+            if(choosingClose){e.Cancel=true;return;}
+            var action=(CloseBehavior?)prefs.CloseAction;
+            if(action==CloseBehavior.Ask)
+            {
+                choosingClose=true;
+                try { action=ChooseWindowAction(); }
+                finally { choosingClose=false; }
+            }
             e.Cancel=action!=CloseBehavior.Exit;
             // WPF 完成取消关闭之后才能安全隐藏同一个窗口。
             if(action==CloseBehavior.Tray)Dispatcher.InvokeAsync(MinimizeToTray);
@@ -289,7 +380,7 @@ internal partial class MainWindow
     }
     protected override void OnClosed(EventArgs e)
     {
-        exiting=true;heartbeat.Stop();
+        exiting=true;heartbeat.Stop();trayCheck.Stop();
         if(planner.InProgress)
         {
             session.End(Now);
@@ -305,8 +396,8 @@ internal partial class MainWindow
             BindPause(false);
         }
         ClearReaders();StopAll();player.Dispose();
-        if(tray!=null) { tray.Visible=false;tray.Dispose(); }
-        menu?.Dispose();trayIcon?.Dispose();
+        tray?.Dispose();
+        menu?.Dispose();
         base.OnClosed(e);
     }
 }

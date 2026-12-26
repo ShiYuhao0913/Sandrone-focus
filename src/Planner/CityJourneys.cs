@@ -118,9 +118,10 @@ internal sealed partial class CityPage
 
     private void ResidentTick(bool force=false)
     {
-        if(!Following && !realDisplay && !loadedActor)return;
+        if(World.ActiveScene==null)return;
+        if(!Following && !realDisplay && !loadedActor && activeModelFile==null)return;
         if(realDisplay && !IsVisible && !Following)return;
-        if(!loadedActor && realDisplay)LoadResident(ResidentFile.Find(true));
+        if(!loadedActor && (realDisplay || activeModelFile!=null))LoadResident(activeModelFile??ResidentFile.Find(true));
         if(!Following && World.Paused && World.Resident!=null && scheduled!=null && plannedMap==CurrentMap)return;
         if(Following)UpdatePause();
         var now=Following?FollowNow:host.Now;

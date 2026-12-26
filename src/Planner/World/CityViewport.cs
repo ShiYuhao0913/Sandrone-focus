@@ -60,9 +60,14 @@ internal sealed partial class CityViewport:Grid
         LostMouseCapture+=(_,_)=>{dragging=false;Cursor=Cursors.Hand;};
         System.Windows.Automation.AutomationProperties.SetName(this,"发条之城三维沙盘。拖动旋转，右键平移，滚轮拉近，双击建筑近看，Home 回到全景。");
     }
+    private bool clockSuspended;
+    internal void SuspendClock(bool value)
+    {
+        clockSuspended=value;CheckClock();
+    }
     private void CheckClock()
     {
-        bool run=enabled && !paused && IsLoaded && IsVisible && scene!=null && (!mini || motorRate>1.21);
+        bool run=enabled && !paused && !clockSuspended && IsLoaded && IsVisible && scene!=null && (!mini || motorRate>1.21);
         if(run==timer.IsEnabled)return;
         if(run){frame.Restart();timer.Start();}
         else {timer.Stop();frame.Stop();}
@@ -93,7 +98,7 @@ internal sealed partial class CityViewport:Grid
         if(changed)
         {
             ClearResident();
-            if(scene?.Map!=map)Bench=null;
+            if(Bench!=null && map.At(Bench.X,Bench.Z)!=Bench)Bench=null;
             sky.Configure(night);
             if(!Matches(groundCache,estate.BaseView()))groundCache=null;
             tags.Clear();

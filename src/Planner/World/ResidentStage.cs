@@ -12,6 +12,7 @@ internal sealed partial class CityViewport
     private ResidentSpot residentSpot;
     private ResidentProps? residentProps;
     private WorkshopActor? model;
+    private ResidentVisit? sleepingVisit;
     internal ResidentVisit? Resident {get;private set;}
     internal bool HasActor=>model!=null && residentVisual.Content!=null;
     private void ClearResident()
@@ -20,14 +21,18 @@ internal sealed partial class CityViewport
         residentVisual.Content=null;
         Resident=null;model=null;residentProps=null;tracking=false;
     }
-    internal void ReleaseFollowScene()
+    internal void ReleaseMeshes()
     {
-        // 跟随视口独立于沙盘。返回后不再持有竣工预览的网格与各室家具。
+        sleepingVisit=tracking && CurrentStep==null?Resident:null;
         ClearResident();
         district.Content=highlight.Content=null;
         scene=groundCache=null;
-        framing=1;orbitOffset=tiltOffset=0;
         tags.Clear();Array.Clear(roomKits);CheckClock();
+    }
+    internal void ReleaseFollowScene()
+    {
+        ReleaseMeshes();
+        sleepingVisit=null;framing=1;orbitOffset=tiltOffset=0;
     }
     internal void ShowResident(ResidentVisit? visit,WorkshopActor? actor,bool follow)
     {
@@ -39,7 +44,9 @@ internal sealed partial class CityViewport
             return;
         }
         if(Resident==visit && model==actor && tracking==follow && spot==residentSpot)return;
-        var same=Resident?.Kind==visit.Kind && Resident.Id==visit.Id && residentSpot==spot;
+        var previous=Resident??sleepingVisit;
+        var same=previous?.Kind==visit.Kind && previous.Id==visit.Id && residentSpot==spot;
+        sleepingVisit=null;
         if(!viewport.Children.Contains(residentVisual))viewport.Children.Add(residentVisual);
         Resident=visit;model=actor;residentSpot=spot;tracking=follow;
         residentProps=new(scene,actor,visit.Action);

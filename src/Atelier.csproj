@@ -10,7 +10,7 @@
     <RootNamespace>Atelier</RootNamespace>
     <Company>提线工坊</Company>
     <Product>桑多涅 · 工坊自习室</Product>
-    <Version>3.7.0</Version>
+    <Version>3.7.1</Version>
     <ApplicationIcon>Assets/Workshop.ico</ApplicationIcon>
     <ApplicationManifest>study.manifest</ApplicationManifest>
     <!-- WPF owns the primary window and reads DPI awareness from its manifest. -->
