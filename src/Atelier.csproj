@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>工坊自习室</AssemblyName>
+    <RootNamespace>Atelier</RootNamespace>
+    <Company>提线工坊</Company>
+    <Product>桑多涅 · 工坊自习室</Product>
+    <Version>3.7.0</Version>
+    <ApplicationIcon>Assets/Workshop.ico</ApplicationIcon>
+    <ApplicationManifest>study.manifest</ApplicationManifest>
+    <!-- WPF owns the primary window and reads DPI awareness from its manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>none</DebugType>
+    <NuGetAudit>false</NuGetAudit>
+    <StartupObject>Atelier.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <Resource Include="Assets/portrait.png" />
+    <Resource Include="Assets/Workshop.ico" />
+    <EmbeddedResource Include="Engine/AppCatalog.tsv" LogicalName="Atelier.AppCatalog.tsv"/>
+    <EmbeddedResource Include="../试听/*.wav">
+      <LogicalName>voice.%(Filename).wav</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

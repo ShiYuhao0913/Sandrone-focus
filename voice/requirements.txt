@@ -1,0 +1,27 @@
+# 只用于中文语音重制。Windows x64、Python 3.11，先按根目录说明安装匹配的 PyTorch。
+torch==2.7.1
+torchaudio==2.7.1
+numpy==1.26.4
+scipy
+soundfile
+librosa==0.10.2
+numba
+ffmpeg-python==0.2.0
+imageio-ffmpeg
+PyYAML
+tqdm
+einops
+matplotlib
+requests
+cn2an==0.5.24
+pypinyin==0.55.0
+jieba==0.42.1
+opencc==1.4.2
+onnxruntime>=1.20,<2
+fast-langdetect==0.3.1
+split-lang==2.1.0
+transformers==4.50.0
+huggingface-hub==0.36.2
+peft==0.15.2
+pytorch-lightning==2.6.6
+torchmetrics==1.5.0

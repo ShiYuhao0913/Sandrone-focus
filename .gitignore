@@ -1,0 +1,40 @@
+# 编译、测试和本机开发环境
+**/bin/
+**/obj/
+**/*_wpftmp.csproj
+/.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+/artifacts/
+# 本机模型和贴图由用户另行提供，不进入发布包。
+/app/Models/
+/Models/
+*.pmx
+/tests/UI/
+/发行版/
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+*.pdb
+*.zip
+# 本地使用记录及配置
+preferences.json
+planner.json
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+*.sqlite*
+# 推理环境、缓存与新生成的样本
+.venv*/
+__pycache__/
+*.py[cod]
+*.pickle
+*.cache
+/voice/output/
+/voice/.voice-*/
+/voice/engine/GPT_SoVITS/configs/tts_infer.yaml

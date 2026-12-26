@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="../../src/Planner/PlannerHost.cs" />
+    <Compile Include="../../src/Planner/Gear*.cs" />
+    <Compile Include="../../src/Planner/World/MetroMap.cs" />
+    <Compile Include="../../src/Planner/SpirePlan.cs" />
+    <Compile Include="../../src/Planner/RoomCatalog.cs" />
+    <Compile Include="../../src/Planner/Calendar*.cs" />
+    <Page Include="../../src/Theme.xaml" Link="Theme.xaml"/>
+  </ItemGroup>
+</Project>

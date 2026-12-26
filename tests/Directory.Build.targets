@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../src/Engine/AppCatalog.tsv" LogicalName="Atelier.AppCatalog.tsv" />
+  </ItemGroup>
+</Project>

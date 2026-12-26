@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>WFO0003</NoWarn>
+    <NuGetAudit>false</NuGetAudit>
+    <StartupObject>Atelier.JourneyClearance</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <!-- 直接使用产品的网格和行程代码，避免测试场景与交付版本分叉。 -->
+    <Compile Include="../../src/**/*.cs" Exclude="../../src/obj/**/*;../../src/bin/**/*" />
+    <Page Include="../../src/*.xaml" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
