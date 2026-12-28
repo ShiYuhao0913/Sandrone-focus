@@ -19,10 +19,7 @@ internal partial class MainWindow
     private GearReport GearEstimate(int minutes)=>planner.Project(OptionsForRound(),minutes,5);
     private GearReport GearNow()
     {
-        bool canComplete=session.Phase==Phase.Review
-            ? planner.TaskById(ReviewedId) is {Done:false} || (CanAddQuickGoal && CompleteQuickGoal.IsChecked==true)
-            : planner.TaskById(reviewTask) is not {Done:true};
-        return planner.RoundReport(canComplete?5:0);
+        return planner.RoundReport(session.Phase==Phase.Review && MarkingComplete?5:0);
     }
     private void StartCounting()
     {

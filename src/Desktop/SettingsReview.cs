@@ -102,8 +102,6 @@ internal partial class MainWindow
 
     private void MissPlus(object sender,RoutedEventArgs e){session.Missed=Math.Min(999,session.Missed+1);RevalueRound();}
     private void MissMinus(object sender,RoutedEventArgs e){session.Missed=Math.Max(0,session.Missed-1);RevalueRound();}
-    private void FinishLater(object sender,RoutedEventArgs e)=>Commit(false);
-    private void FinishDone(object sender,RoutedEventArgs e)=>Commit(true);
     private int CorrectedSeconds=>(int)Math.Min(int.MaxValue,planner.RoundEntries.Sum(e=>e.Seconds));
     private Guid? ReviewedId
     {
@@ -115,9 +113,35 @@ internal partial class MainWindow
     }
     private bool CanAddQuickGoal=>reviewTask==null && planner.RoundEntries.Any() && planner.RoundEntries.All(e=>e.TaskId==null);
     private string ReviewedGoal=>ReviewedId is {} id && id!=reviewTask?planner.TaskById(id)?.Title??session.Goal:session.Goal;
-    private void Commit(bool done)
+    // 复盘时可以去日程改归属。用户勾选的只可能是当时看到的那一项任务。
+    private Guid? completionTarget;
+    private bool AddingQuickGoal=>AddQuickGoal.IsChecked==true && CanAddQuickGoal;
+    private bool MarkingComplete=>CompleteTask.IsChecked==true && (completionTarget is {} id
+        ? ReviewedId==id && planner.TaskById(id) is {Done:false}
+        : AddingQuickGoal);
+    private void QuickGoalChanged(object sender,RoutedEventArgs e)
+    {
+        if(!ready || session.Phase!=Phase.Review)return;
+        RefreshTaskOptions();
+        DrawGearView();
+    }
+    private void RefreshTaskOptions()
+    {
+        bool quick=CanAddQuickGoal;
+        if(!quick && AddQuickGoal.IsChecked==true)AddQuickGoal.IsChecked=false;
+        AddQuickGoal.Visibility=ShowIf(quick);
+        var task=planner.TaskById(ReviewedId);
+        Guid? target=task is {Done:false}?task.Id:null;
+        bool canMark=target.HasValue || AddingQuickGoal;
+        if(!canMark || target!=completionTarget)CompleteTask.IsChecked=false;
+        completionTarget=target;
+        CompleteTask.Visibility=ShowIf(canMark);
+    }
+    private void SaveRound(object sender,RoutedEventArgs e)
     {
         if(session.Phase!=Phase.Review)return;
+        bool done=MarkingComplete;
+        bool addTask=AddingQuickGoal;
         var finished=planner.TaskById(ReviewedId);
         if(done && finished is { Done:false } && finished.Steps.Any(s=>!s.Done) &&
             MessageBox.Show(this,"还有子任务未完成。一起勾选并完成整项任务吗？","验收工单",
@@ -128,55 +152,59 @@ internal partial class MainWindow
         {
             var outcome=GearNow();
             prefs.History.Insert(0,new Summary(planner.Now,ReviewedGoal,CorrectedSeconds,
-                session.Items.Count, session.Items.Count(x=>x.Vote==1),session.Items.Count(x=>x.Vote==-1),session.Missed,done,next)
+                session.Items.Count, session.Items.Count(x=>x.Vote==1),session.Items.Count(x=>x.Vote==-1),session.Missed,done || finished?.Done==true,next)
                 {EntryIds=planner.RoundEntries.Select(e=>e.Id).ToArray(),
-                    SettledGears=outcome.Total+(done?outcome.Completion:0),Quality=outcome.Coverage>0?outcome.Score:null});
+                    SettledGears=outcome.Total+outcome.Completion,Quality=outcome.Coverage>0?outcome.Score:null});
             Save();
             if(!saved){prefs.History.RemoveAt(0);return;}
         }
         StopAll();
-        if(done && CanAddQuickGoal && CompleteQuickGoal.IsChecked==true)
+        if(addTask)
         {
             finished=new PlanTask{GroupId=planner.Data.Groups[0].Id,Day=planner.Now.Date,
                 Title=session.Goal,Minutes=session.CountingUp?Math.Clamp((int)Math.Ceiling(CorrectedSeconds/60.0),1,240):prefs.Minutes};
             planner.Data.Tasks.Add(finished);
-            foreach(var e in planner.RoundEntries.Where(e=>e.TaskId==null))e.TaskId=finished.Id;
+            foreach(var entry in planner.RoundEntries.Where(e=>e.TaskId==null))entry.TaskId=finished.Id;
         }
-        selectedTask=done?null:finished?.Id;
-        reviewTask=null;
         if(done && finished is {Done:false})
         {
             finished.Done=true;
             foreach(var step in finished.Steps)step.Done=true;
-            planner.Save();
         }
-        GoalInput.Text=!done && finished!=null && next.Length==0?finished.Title:next;
+        if(addTask || done)planner.Save();
+        bool pending=finished is {Done:false};
+        selectedTask=pending?finished!.Id:null;
+        reviewTask=null;
+        GoalInput.Text=pending && next.Length==0?finished!.Title:next;
         Note.Clear();
         planner.ClearAssessment();gearMeter=null;
         session.Reset(Now);
         GoalNow.Text="";GoalNow.ToolTip=Activity.ToolTip=null;
         EventList.Children.Clear(); ReviewGoal.Text=Activity.Text=Reason.Text=Counter.Text="";
-        if(!done || finished==null)Line(done?15:16,true);
+        if(finished?.Done!=true)Line(16,true);
         SelectPage(0);
-        Notify(keep?"本轮汇总和专注日程已保存在本机。":"本轮已结束。可到日程查看或校准记录。");
+        Notify(pending?"本轮已保存，任务仍在待办中。可以继续专注，也可以切换任务。":
+            done?"本轮已保存，任务已完成。":keep?"本轮汇总和专注日程已保存在本机。":"本轮已结束。可到日程查看或校准记录。");
     }
     private void DrawReview()
     {
         bool reviewing=session.Phase==Phase.Review;
         bool empty=session.Phase==Phase.Ready;
         ReviewTitle.Text=reviewing?"本轮复盘":empty?"自习记录":"本轮观察";
-        ReviewGoal.Text=reviewing?ReviewedGoal:session.Goal;
+        var linked=reviewing?planner.TaskById(ReviewedId):null;
+        ReviewGoal.Text=linked!=null && linked.Title!=ReviewedGoal?$"{linked.Title}　·　本轮目标　{ReviewedGoal}":
+            reviewing?ReviewedGoal:session.Goal;
         ReviewGoal.Visibility=ShowIf(!empty);
         SummaryLine.Text=empty?"日程中可查看所有专注时段。这里单独保留你选择保存的最近 30 轮复盘汇总。"
             :$"本轮自习 {Duration(reviewing?CorrectedSeconds:(int)session.Elapsed)}　·　共 {session.Items.Count} 次候选提醒"+(session.Items.Count==0?"　·　没有触发提醒条件":"");
         ReturnButton.Visibility=ShowIf(!reviewing);
         MissRow.Visibility=ShowIf(!empty);
         FinishOptions.Visibility=ShowIf(reviewing);
-        CompleteQuickGoal.Visibility=ShowIf(reviewing && CanAddQuickGoal);
         Receipt.Visibility=ShowIf(reviewing);
         HearBuildButton.Visibility=ShowIf(latestBuild.Length>0);
         if(reviewing)
         {
+            RefreshTaskOptions();
             var today=planner.Now.Date;
             var seconds=planner.DailySeconds(today);
             var count=planner.Data.Tasks.Count(t=>t.Done && t.CompletedAt?.Date==today);

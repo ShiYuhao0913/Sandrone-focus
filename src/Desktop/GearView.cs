@@ -90,8 +90,13 @@ internal partial class MainWindow
         GearReviewInput.Text=GearInputRecord(r);
         GearAdvice.Text=r.Tip;
         GearAdvice.Visibility=ShowIf(!string.IsNullOrWhiteSpace(r.Tip));
-        GearChoices.Text=r.Completion>0?
-            $"下次继续  +{r.Total} 枚    ·    完成验收  +{r.Total+r.Completion} 枚（含验收奖 {r.Completion} 枚）":
-            $"本轮合计 +{r.Total} 枚齿轮    ·    两种选择的收益相同";
+        if(!settled)return;
+        var task=planner.TaskById(ReviewedId);
+        var cumulative=task!=null?$"任务累计专注 {StatsPage.Time(planner.TaskSeconds(task.Id))}    ·    ":"";
+        var status=r.Completion>0?$"含完成奖励 {r.Completion} 枚":
+            task?.Done==true?"任务已完成":
+            task!=null || AddingQuickGoal?"保留待办，可继续专注":"仅记录本轮专注";
+        GearChoices.Text=$"{cumulative}本轮合计 +{r.Total+r.Completion} 枚齿轮    ·    {status}";
+        SaveRoundButton.Content=r.Completion>0?"保存并完成任务":"保存本轮";
     }
 }

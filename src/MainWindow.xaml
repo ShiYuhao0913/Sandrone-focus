@@ -1,5 +1,5 @@
 <Window xmlns:local="clr-namespace:Atelier" x:Class="Atelier.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  x:ClassModifier="internal" Title="桑多涅 · 工坊自习室 3.7.1" Icon="Assets/Workshop.ico" Width="1320" Height="884" MinWidth="842" MinHeight="610"
+  x:ClassModifier="internal" Title="桑多涅 · 工坊自习室 3.7.2" Icon="Assets/Workshop.ico" Width="1320" Height="884" MinWidth="842" MinHeight="610"
   Background="#F2F5F8" Foreground="#203447" FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" FontSize="14" WindowStartupLocation="CenterScreen"
   UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" SnapsToDevicePixels="True">
   <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
@@ -235,7 +235,7 @@
               <DockPanel Margin="0,16,0,0">
                 <Button x:Name="StartButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="StartStudy" Width="156" FontSize="15" Content="开始自习"/>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed" x:Name="WorkActions">
-                  <Button Content="结束" Style="{StaticResource Link}" Click="EndStudy" Margin="0,0,6,0"/>
+                  <Button Content="结束本轮" Style="{StaticResource Link}" Click="EndStudy" Margin="0,0,6,0" ToolTip="停止计时并复盘，任务保留为待办"/>
                   <Button x:Name="RestButton" Content="休息 5 分钟" Click="Rest" Margin="0,0,10,0"/>
                   <Button x:Name="PauseButton" Style="{StaticResource Primary}" Click="PauseOrResume" Content="暂停"/>
                 </StackPanel>
@@ -330,13 +330,14 @@
                 <TextBox x:Name="Note" MaxLength="120" Height="40" AutomationProperties.Name="下一步便签"/>
                 <TextBlock x:Name="GearChoices" Foreground="#8B5B21" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,13,0,0"/>
                 <DockPanel Margin="0,11,0,0">
-                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                    <Button Content="下次继续" Click="FinishLater" Margin="0,0,12,0"/>
-                    <Button Content="完成了" Click="FinishDone" Style="{StaticResource Primary}"/>
-                  </StackPanel>
+                  <Button x:Name="SaveRoundButton" DockPanel.Dock="Right" Click="SaveRound" Content="保存本轮"
+                          Style="{StaticResource Primary}" VerticalAlignment="Center" MinWidth="138" Margin="12,0,0,0"/>
                   <StackPanel VerticalAlignment="Center">
-                    <CheckBox x:Name="CompleteQuickGoal" Content="点「完成了」时将临时目标加入今日清单" Margin="0,0,0,6"
-                              Checked="GearOptionChanged" Unchecked="GearOptionChanged"/>
+                    <CheckBox x:Name="AddQuickGoal" Content="将临时目标加入今日任务清单" Margin="0,0,0,8"
+                              Checked="QuickGoalChanged" Unchecked="QuickGoalChanged" Visibility="Collapsed"/>
+                    <CheckBox x:Name="CompleteTask" Content="标记整项任务完成" Margin="0,0,0,8" FontWeight="SemiBold"
+                              ToolTip="仅在整项任务做完时勾选。保留待办可继续累计专注时间。"
+                              Checked="GearOptionChanged" Unchecked="GearOptionChanged" Visibility="Collapsed"/>
                     <CheckBox x:Name="SaveSummary" Content="另外保存提醒统计和便签" ToolTip="本机复盘汇总最多保留 30 轮。日程中的专注记录单独保存，可在日程中删除。"/>
                   </StackPanel>
                 </DockPanel>

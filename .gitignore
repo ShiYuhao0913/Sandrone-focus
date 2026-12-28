@@ -23,6 +23,12 @@ Thumbs.db
 # 本地使用记录及配置
 preferences.json
 planner.json
+preferences.json.bak
+planner.json.bak
+workshop-model.txt
+diagnostics.log.previous
+*.dmp
+*.lnk
 .env
 .env.*
 *.pfx

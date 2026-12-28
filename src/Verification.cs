@@ -203,14 +203,14 @@ internal partial class MainWindow
         Assert(session.Phase==Phase.Review,"end review");
         ImageOf(root,"review");
         Note.Text="复习齿轮的齿数比";
-        Commit(false);
+        Click(SaveRoundButton);
         Assert(GoalInput.Text=="复习齿轮的齿数比"&&session.Phase==Phase.Ready,"next round");
         Minutes.Text="1";ModePicker.SelectedIndex=2;Click(StartButton);
         for(int i=1;i<=60;i++)session.Advance(++testNow,()=>video);
         Assert(session.Phase==Phase.Review&&session.Last==null,"timer expired");
         Completed(true);
         SaveSummary.IsChecked=true;
-        Commit(true);
+        AddQuickGoal.IsChecked=true;CompleteTask.IsChecked=true;Click(SaveRoundButton);
         Assert(prefs.History.Count==1 && !prefs.Remember, "one-time save keeps opt-in default");
         Assert(session.Phase==Phase.Ready && session.Items.Count==0,"clear");
         Click(ChatNav);
@@ -251,7 +251,7 @@ internal partial class MainWindow
         Click(ChatNav);ReadChatText.IsChecked=false;ChatSec.Text="0";Click(SaveChat);
         Assert(activeChat?.ReadChatText==false,"stop text permission immediately");
         Assert(!prefs.Rules.ReadChatText && prefs.Rules.ChatSeconds==2,"invalid threshold cannot block opt-out");
-        Click(EndButton());Commit(true);
+        Click(EndButton());Click(SaveRoundButton);
         Minutes.Text="1";
         var old=Minutes.Text; Minutes.Text="240"; Assert(Clock.Text=="240:00","long countdown");Minutes.Text=old;
         ImageOf(root,"compact",750,510);
@@ -297,8 +297,37 @@ internal partial class MainWindow
         Assert(lastCue?.Delivery=="仅文字","text-only delivery");
         ModePicker.SelectedIndex=2;Simulate(launcher,9);
         Assert(lastCue?.Delivery=="静默校准","calibration delivery");
-        Click(EndButton());Commit(true);
+        Click(EndButton());Click(SaveRoundButton);
         Assert(!planner.InProgress && planner.Data.Entries.All(e=>!e.Running),"timer phases close all live segments");
+        Assert(planner.Data.Tasks.Count==1,"临时目标默认不建任务");
+        // 同名任务交替专注。前一日的任务只推进计时，保留原有的子任务勾选。
+        var repeatA=new PlanTask{Title="校准主轴",Day=planner.Now.Date.AddDays(-1),Minutes=1,GroupId=planner.Data.Groups[0].Id,
+            Steps=[new(){Title="检查转速",Done=true},new(){Title="测量误差"}]};
+        var repeatB=new PlanTask{Title=repeatA.Title,Day=planner.Now.Date,Minutes=1,GroupId=repeatA.GroupId};
+        planner.Data.Tasks.AddRange([repeatA,repeatB]);planner.Save();
+        planner.StartTask(repeatA);session.Advance(testNow+=8,()=>null);Click(EndButton());
+        Assert(CompleteTask.Visibility==Visibility.Visible && CompleteTask.IsChecked==false && GearNow().Completion==0 &&
+            SaveRoundButton.Content?.ToString()=="保存本轮","结束本轮默认不完成整项任务");
+        Note.Text="测量误差";SaveSummary.IsChecked=true;Click(SaveRoundButton);
+        Assert(!repeatA.Done && repeatA.CompletedAt==null && selectedTask==repeatA.Id && !prefs.History[0].Done &&
+            planner.TaskSeconds(repeatA.Id)==8 && repeatA.Steps.Count(s=>s.Done)==1,"保存本轮保留任务、时长和子任务进度");
+        TaskPicker.SelectedIndex=0;Click(UsePrev);
+        Assert(selectedTask==repeatA.Id && GoalInput.Text=="测量误差","沿用便签时按原任务编号恢复关联");
+        planner.StartTask(repeatB);session.Advance(testNow+=4,()=>null);Click(EndButton());
+        var repeatEarned=planner.Earned;
+        CompleteTask.IsChecked=true;SaveSummary.IsChecked=true;Click(SaveRoundButton);
+        Assert(repeatB.Done && repeatB.CompletedAt!=null && prefs.History[0].Done && planner.Earned==repeatEarned+5 &&
+            planner.TaskSeconds(repeatB.Id)==4 && !repeatA.Done,"手动勾选仅完成当前任务并发放一次完成奖励");
+        planner.StartTask(repeatA);
+        for(int i=1;i<=60;i++)session.Advance(++testNow,()=>null);
+        Assert(session.Phase==Phase.Review,"第二轮倒计时已到");Completed(true);
+        Assert(CompleteTask.IsChecked==false && GearNow().Completion==0 && GearChoices.Text.Contains("01:08"),
+            "倒计时到点显示任务累计时长，不继承上轮的完成选项");
+        Click(SaveRoundButton);
+        Assert(!repeatA.Done && repeatA.CompletedAt==null && planner.TaskSeconds(repeatA.Id)==68 && selectedTask==repeatA.Id &&
+            planner.Data.Entries.Count(e=>e.TaskId==repeatA.Id)==2 && repeatA.Steps.Count(s=>s.Done)==1 &&
+            planner.Data.Tasks.Count==3,"再次专注复用原任务，两段记录累计，仍可继续");
+        TaskPicker.SelectedIndex=0;
         planner.Data.Entries.Clear();
         Assert(planner.Data.Tasks.Any(t=>t.Done),"ad hoc goal can become a completed task");
         planner.Data.Tasks.Clear();planner.Data.Builds.Clear();planner.Data.Target=1;
@@ -514,7 +543,10 @@ internal partial class MainWindow
         city.Expand(false);city.ToggleLight();city.TogglePreview();city.SetMode(0);
         SelectPage(10);ImageOf(root,"album",1120,791);ImageOf(root,"album-small",820,566);
         Click(MiniClock);Click(PauseButton);testNow+=90;Click(PauseButton);
-        session.Advance(testNow+=5,()=>null);Click(EndButton());ImageOf(root,"receipt",1120,791);Commit(true);
+        session.Advance(testNow+=5,()=>null);Click(EndButton());ImageOf(root,"receipt",1120,791);
+        Assert(!code.Done && CompleteTask.IsChecked==false && GearNow().Completion==0 &&
+            GearChoices.Text.Contains(StatsPage.Time(planner.TaskSeconds(code.Id))),"正计时分段累计，保留任务");
+        CompleteTask.IsChecked=true;Click(SaveRoundButton);
         Assert(code.Done && planner.TaskSeconds(code.Id,day)==2125 && planner.ActiveTaskId==null,"review completes linked task with split for pause");
         var correction=planner.Data.Entries.First(e=>e.Start==liveStart).Copy();
         correction.End=correction.Start.AddSeconds(2000);
@@ -523,12 +555,15 @@ internal partial class MainWindow
         planner.Save();Click(BoardNav);ImageOf(root,"board-small",820,566);
         Click(HomeNav);TaskPicker.SelectedIndex=0;GoalInput.Text="临时工单";Click(StartButton);
         session.Advance(testNow+=8,()=>null);Click(EndButton());
+        AddQuickGoal.IsChecked=true;CompleteTask.IsChecked=true;
         var last=planner.RoundEntries.Single().Copy();last.TaskId=thesis.Id;last.End=last.Start.AddSeconds(3);
         Assert(planner.PutEntry(last,out _),"复盘前可以改关联任务");planner.Save();
         Click(ReviewNav);
         Assert(ReviewedId==thesis.Id && CorrectedSeconds==3 && !CanAddQuickGoal && SummaryLine.Text.Contains("00:03"),"复盘随校准更新");
-        SaveSummary.IsChecked=true;Commit(false);
-        Assert(prefs.History[0].Seconds==3 && planner.Data.Tasks.Count==6,"复盘保存校准后的秒数，不能重复建任务");
+        Assert(CompleteTask.IsChecked==false && AddQuickGoal.IsChecked==false,"改关联后清除上一个目标的勾选");
+        SaveSummary.IsChecked=true;Click(SaveRoundButton);
+        Assert(prefs.History[0].Seconds==3 && planner.Data.Tasks.Count==6 && !thesis.Done && thesis.Steps.Count(s=>s.Done)==1,
+            "复盘保存校准后的秒数，不能重复建任务或代勾子任务");
         for(int i=0;i<6;i++)
             while(planner.Cost(i)>0) {planner.Data.Builds.Add(i);}
         Click(CityNav);ImageOf(root,"city-full",1120,791);
@@ -549,16 +584,19 @@ internal partial class MainWindow
         ImageOf(root,"gear-live",1100,805);
         long preview=GearNow().Total;
         Click(EndButton());
-        Assert(GearNow().Total==preview && GearChoices.Text.Contains("验收奖 5") && GearScore.Text=="100","预估与结算一致");
-        CompleteQuickGoal.IsChecked=false;
-        Assert(GearNow().Completion==0 && GearChoices.Text.Contains("相同"),"取消验收立即扣除预览中的工单奖");
-        CompleteQuickGoal.IsChecked=true;
+        Assert(GearNow().Total==preview && GearNow().Completion==0 && GearScore.Text=="100","预估与结算一致");
+        AddQuickGoal.IsChecked=true;CompleteTask.IsChecked=true;
+        Assert(GearNow().Completion==5 && GearChoices.Text.Contains("含完成奖励 5"),"手动勾选后才预览完成奖励");
+        CompleteTask.IsChecked=false;
+        Assert(GearNow().Completion==0 && GearChoices.Text.Contains("保留待办"),"取消勾选立即扣除预览中的完成奖励");
         MissPlus(this,new RoutedEventArgs());
         Assert(GearNow().Score<100,"补记漏报会刷新复盘品质");
         MissMinus(this,new RoutedEventArgs());
         Assert(GearNow().Score==100 && GearNow().Total==preview,"撤销漏报还原金额");
         ImageOf(root,"gear-result",1120,840);
-        SaveSummary.IsChecked=true;Commit(false);
+        SaveSummary.IsChecked=true;Click(SaveRoundButton);
+        Assert(planner.TaskById(selectedTask) is {Done:false} pending && planner.TaskSeconds(pending.Id)==600 &&
+            planner.Data.Tasks.Count==7,"临时目标可以转为待办，继续累计用时");
         Assert(prefs.History[0].Quality==100 && prefs.History[0].SettledGears==preview,"可选复盘存入提交时的品质和收益");
         // 从真实按钮进入施工路径。测试窗口使用独立账本，只在内存中补入施工预算。
         planner.Data.Entries.Add(new(){Title="测试用料",Start=day.AddDays(-10),End=day.AddDays(-8),Focus=true});

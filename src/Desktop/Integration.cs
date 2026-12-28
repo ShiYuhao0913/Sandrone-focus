@@ -179,7 +179,7 @@ internal partial class MainWindow
         var allow=Item("将最近窗口设为资料",()=>MarkStudy());
         var flag=Item("将最近窗口标为分心",()=>MarkDistraction());
         var mute=Item("仅文字",()=>ModePicker.SelectedIndex=prefs.Mode==Feedback.Voice?1:0);
-        var end=Item("结束并复盘",()=> {EndStudy();Restore();});
+        var end=Item("结束本轮并复盘",()=> {EndStudy();Restore();});
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("退出自习室",ExitWorkshop);
         menu.Opening+=(_,_)=>{

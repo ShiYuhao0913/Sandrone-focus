@@ -151,7 +151,20 @@ internal partial class MainWindow : Window
     private void UsePrevious(object sender,RoutedEventArgs e)
     {
         if (prefs.History.FirstOrDefault() is {} prev)
-            GoalInput.Text=string.IsNullOrWhiteSpace(prev.Note)?prev.Goal:prev.Note;
+        {
+            // 按时段找回原任务，避免同名待办或下一步便签导致计时归错项。
+            var links=prev.EntryIds is {Length:>0} ids
+                ? planner.Data.Entries.Where(e=>e.Focus && ids.Contains(e.Id)).Select(e=>e.TaskId).Distinct().ToArray()
+                : [];
+            var task=links.Length==1?planner.TaskById(links[0]):null;
+            if(task is {Done:false})LoadTask(task);
+            else selectedTask=null;
+            FillTaskPicker();
+            bindingTask=true;
+            GoalInput.Text=string.IsNullOrWhiteSpace(prev.Note)?(selectedTask!=null?task!.Title:prev.Goal):prev.Note;
+            bindingTask=false;
+            DrawGearView();
+        }
         GoalInput.Focus(); GoalInput.SelectAll();
     }
     private void GoalKey(object sender,KeyEventArgs e)
@@ -175,7 +188,9 @@ internal partial class MainWindow : Window
         session.Start(GoalInput.Text,mins,prefs.Rules,Now,countingUp);
         planner.Data.CountUp=countingUp;
         reviewTask=selectedTask;
-        CompleteQuickGoal.IsChecked=true;
+        CompleteTask.IsChecked=false;
+        AddQuickGoal.IsChecked=false;
+        completionTarget=null;
         latestBuild="";
         prefs.CountActivity=GearCounting.IsChecked==true;
         prefs.TaskMode=GearMode.SelectedIndex;
